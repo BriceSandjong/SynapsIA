@@ -25,6 +25,12 @@ class Settings(BaseSettings):
     ollama_base_url: str = "http://localhost:11434"
     ollama_model: str = "llama3.2"
 
+    # Double mode LLM : "ollama" (100% local) ou "openai" (API Groq/OpenRouter en ligne)
+    llm_provider: str = "ollama"
+    llm_api_base_url: str = "https://api.groq.com/openai/v1"
+    llm_api_key: str = ""
+    llm_model: str = "llama-3.1-8b-instant"
+
     # Seuil de similarité cosinus pour créer un lien dans le graphe 3D
     similarity_threshold: float = 0.45
 
