@@ -9,13 +9,18 @@ import httpx
 from app.config import settings
 from app.vector_store import VectorStore
 
-SYSTEM_PROMPT = (
-    "Tu es SynapsIA, un assistant qui répond uniquement à partir des notes et documents "
-    "fournis dans le contexte. Réponds de façon claire et structurée en français. "
-    "Cite toujours le nom du fichier source entre crochets (ex. [cours_ia.pdf]). "
-    "Si l'information n'est pas dans le contexte, dis-le honnêtement."
-)
+from app.web_research import format_web_context, search_web_and_youtube
 
+SYSTEM_PROMPT = (
+    "Tu es SynapsIA, un assistant intelligent, clair et perspicace.\n\n"
+    "Règles :\n"
+    "1. Réponds de manière directe, fluide et bien structurée en français.\n"
+    "2. Utilise les notes de l'utilisateur quand elles sont pertinentes pour sa question, et ignore-les complètement si la question porte sur un sujet général.\n"
+    "3. **Ne cite jamais les noms de fichiers ni les numéros de blocs/chunks** (pas de `[fichier.pdf | Bloc X]`, pas de `【...】`). Intègre naturellement les informations dans ta réponse.\n"
+    "4. Quand des sources web ou des vidéos YouTube sont fournies et utiles, intègre les liens proprement en Markdown `[Titre](URL)`.\n"
+    "5. Sois concis mais complet : explique avec des exemples concrets, va à l'essentiel et propose des exercices ou une correction seulement si l'utilisateur le demande.\n"
+    "6. N'invente jamais de lien ni de fait non présent dans le contexte ou tes connaissances fiables."
+)
 
 def build_context(hits: list[dict[str, Any]]) -> str:
     """Formate les passages retrouvés en bloc de contexte lisible pour le LLM."""
@@ -90,11 +95,21 @@ async def ask_rag(
         store: VectorStore,
         question: str,
         top_k: int = 5,
+        use_web: bool = True,
 ) -> tuple[list[dict[str, Any]], AsyncGenerator[str, None]]:
-    """Retourne les sources pertinentes et un flux asynchrone de la réponse."""
+    """Retourne les sources locales pertinentes et un flux asynchrone de la réponse."""
     hits = store.search(question, top_k=top_k)
-    context = build_context(hits)
-    prompt = f"Contexte :\n{context}\n\nQuestion : {question}"
+    local_context = build_context(hits)
+
+    web_block = ""
+    if use_web:
+        research = search_web_and_youtube(question)
+        web_block = format_web_context(research)
+
+    prompt = f"Contexte local (notes de l'utilisateur) :\n{local_context}\n\n"
+    if web_block:
+        prompt += f"Contexte Internet & YouTube :\n{web_block}\n\n"
+    prompt += f"Question de l'utilisateur : {question}"
 
     if settings.llm_provider == "openai":
         stream = _stream_openai_compatible(prompt)
